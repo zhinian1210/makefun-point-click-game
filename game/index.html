@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mothlight · 灯塔守夜人 — A Point &amp; Click Adventure</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #0a0e1a; color: #e8e2d0;
+    font-family: Georgia, "Songti SC", "Noto Serif CJK SC", serif; }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+  #stage { width: min(1280px, 100vw); padding: 10px 10px 16px; }
+
+  /* ---- top bar ---- */
+  #topbar { display: flex; justify-content: space-between; align-items: center;
+    gap: 10px; padding: 4px 2px 10px; font-size: 14px; color: #b8b09a; flex-wrap: wrap; }
+  #topbar .title { color: #ffd76a; letter-spacing: 3px; font-size: 16px; }
+  #topbar .spacer { flex: 1; }
+  #btnMute { background: #1b2c55; color: #dfe8ff; border: 1px solid #3d5a9e;
+    border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; font-family: inherit; }
+  #btnMute:hover { background: #27407a; }
+
+  /* ---- canvas ---- */
+  #canvasWrap { position: relative; width: 100%; aspect-ratio: 1280 / 800;
+    border: 2px solid #3d5a9e; border-radius: 12px; overflow: hidden;
+    background: #141a2c; box-shadow: 0 8px 40px rgba(0,0,0,0.6); }
+  canvas#game { display: block; width: 100%; height: 100%; }
+
+  /* ---- dialogue bar ---- */
+  #dialogue { margin-top: 10px; min-height: 74px; background: rgba(16,22,44,0.95);
+    border: 1px solid #e8c96a; border-radius: 10px; padding: 12px 16px; cursor: pointer; }
+  #dialogue.hidden { visibility: hidden; }
+  #dlgSpeaker { color: #ffd76a; font-weight: bold; font-size: 15px; letter-spacing: 1px; margin-bottom: 4px; }
+  #dlgText { font-size: 16px; line-height: 1.6; color: #f0ead8; }
+  #dialogue::after { content: "▾ click to continue · 点击继续"; float: right;
+    font-size: 11px; color: #8fa8d8; margin-top: 6px; }
+
+  /* ---- inventory ---- */
+  #inventory { margin-top: 10px; display: flex; gap: 8px; align-items: center;
+    background: rgba(16,22,44,0.9); border: 1px solid #2b3d6b; border-radius: 10px;
+    padding: 8px 12px; flex-wrap: wrap; }
+  .inv-label { font-size: 12px; letter-spacing: 2px; color: #8fa8d8; margin-right: 4px; }
+  .slot { width: 64px; height: 64px; border: 1px solid #3d5a9e; border-radius: 8px;
+    background: #0d1428; color: #dfe8ff; cursor: pointer; display: flex;
+    flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    font-family: inherit; padding: 4px; }
+  .slot svg { width: 34px; height: 34px; }
+  .slot span { font-size: 11px; color: #c6d4f2; }
+  .slot .empty { color: #3d5a9e; font-size: 18px; }
+  .slot.owned:hover { border-color: #ffd76a; }
+  .slot.selected { border-color: #ffd76a; background: #3a2f10; box-shadow: 0 0 0 2px #ffd76a; }
+  .slot:disabled { cursor: default; opacity: 0.55; }
+  .inv-hint { font-size: 12px; color: #8fa8d8; margin-left: auto; max-width: 420px;
+    line-height: 1.5; text-align: right; }
+
+  /* ---- overlays ---- */
+  .overlay { position: absolute; inset: 0; z-index: 10; display: flex;
+    align-items: center; justify-content: center; background: rgba(3,5,12,0.72); }
+  #endOverlay { background: rgba(3,5,12,0.55); }
+  .overlay.hidden { display: none; }
+  .panel { max-width: 620px; width: 92%; background: #0a1226; border: 1px solid #e8c96a;
+    border-radius: 14px; padding: 28px 32px; line-height: 1.8; text-align: left; }
+  .panel h1 { font-size: 34px; letter-spacing: 6px; color: #ffd76a; margin-bottom: 2px; }
+  .panel h2 { font-size: 17px; color: #7fd4ff; margin-bottom: 10px; font-weight: normal; }
+  .panel p { font-size: 15px; color: #c6d4f2; margin-bottom: 8px; }
+  .panel .keys { font-size: 13px; color: #9db1dd; }
+  .panel .keys b { color: #fff; background: #1b2c55; border: 1px solid #3d5a9e;
+    border-radius: 4px; padding: 0 6px; }
+  .panel button { margin-top: 14px; font-size: 16px; padding: 10px 26px;
+    background: #1b2c55; color: #dfe8ff; border: 1px solid #3d5a9e; border-radius: 8px;
+    cursor: pointer; font-family: inherit; }
+  .panel button:hover { background: #27407a; }
+  .panel .stat { color: #ffd76a; font-size: 15px; }
+  .panel .fine { color: #8fa8d8; font-size: 12px; }
+
+  #selftest { font-size: 11px; color: #5a6a8a; padding: 6px 2px; min-height: 16px; }
+  #credit { font-size: 12px; color: #5a6a8a; padding-bottom: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="topbar">
+    <span class="title">✦ MOTHLIGHT · 灯塔守夜人</span>
+    <span id="sceneLabel">The Keeper's Workshop · 守塔人工坊</span>
+    <span id="clockLabel">Clock: stopped 11:55 · 时钟停在 11:55</span>
+    <span class="spacer"></span>
+    <button id="btnMute" type="button">🔊 Sound on</button>
+  </div>
+
+  <div id="canvasWrap">
+    <canvas id="game" width="1280" height="800"></canvas>
+
+    <div class="overlay" id="menuOverlay">
+      <div class="panel">
+        <h1>MOTHLIGHT</h1>
+        <h2>A Lantern Keeper's Tale · 灯塔守夜人</h2>
+        <p>Old Marlow, keeper of the lighthouse, has vanished at dusk — and the great
+          lamp is dark. The night ferry <i>Night Heron</i> comes at midnight, and she
+          cannot find the bay without our light.</p>
+        <p>You are Pip, the keeper's apprentice. Search the workshop, mind the cat,
+          wind the clock, and light the lamp before midnight.</p>
+        <p class="keys">
+          <b>Click</b> a glowing spot to walk there and use it &nbsp;·&nbsp;
+          <b>Click an item</b> in the strip, then a spot, to use it there<br>
+          <b>←</b> <b>→</b> browse spots &nbsp;·&nbsp; <b>Enter</b> use &nbsp;·&nbsp;
+          <b>1–5</b> pick an item &nbsp;·&nbsp; <b>Esc</b> put it away
+        </p>
+        <p class="fine">An original point-and-click adventure: all art drawn in code, all
+          sounds synthesized, no files loaded from the network. Playable offline.</p>
+        <button id="btnStart" type="button">Begin the Night ▶</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="endOverlay">
+      <div class="panel">
+        <h2 id="endTitle">The Light Is Back · 灯亮了</h2>
+        <p id="endText"></p>
+        <p class="stat" id="endStats"></p>
+        <button id="btnAgain" type="button">Play Again ↻</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="dialogue" class="hidden">
+    <div id="dlgSpeaker"></div>
+    <div id="dlgText"></div>
+  </div>
+
+  <div id="inventory"></div>
+  <div id="selftest"></div>
+  <div id="credit">Mothlight · an original game by zhinian1210 · made for the make.fun best point-and-click game bounty</div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
